@@ -1,0 +1,1 @@
+import {stages,scholarship,health,summary} from './common.js';export const options={scenarios:{scholarship:{executor:'ramping-vus',startVUs:0,stages,exec:'scholarship'},health:{executor:'constant-vus',vus:4,duration:'65s',exec:'health'}},thresholds:{health_time:['p(95)<800'],health_error:['rate<0.01']}};export {scholarship,health};export const handleSummary=summary;

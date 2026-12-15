@@ -1,0 +1,1 @@
+import {stages,scholarship,summary} from './common.js';export const options={stages,thresholds:{http_req_duration:['p(95)<800'],http_req_failed:['rate<0.01']}};export default scholarship;export const handleSummary=summary;

@@ -1,0 +1,134 @@
+{
+  "title": "SIGA+N | laboratorio",
+  "uid": "siga-lab",
+  "schemaVersion": 39,
+  "refresh": "5s",
+  "panels": [
+    {
+      "id": 1,
+      "title": "legacy_attempts",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "siga-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(siga_legacy_attempts_total[30s])"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "cache_hits",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "siga-prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(siga_cache_hits_total[30s])"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "breaker_short",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "siga-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(siga_breaker_short_total[30s])"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "scholarships_accepted",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "siga-prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(siga_scholarships_accepted_total[30s])"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "scholarships_completed",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "siga-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(siga_scholarships_completed_total[30s])"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "capacity_rejected",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "siga-prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(siga_capacity_rejected_total[30s])"
+        }
+      ]
+    }
+  ]
+}

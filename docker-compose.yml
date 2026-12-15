@@ -1,0 +1,93 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: lab
+      POSTGRES_PASSWORD: labpass
+      POSTGRES_DB: siga
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U lab -d siga"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    volumes: [pgdata:/var/lib/postgresql/data]
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+  rabbitmq:
+    image: rabbitmq:4-management
+    environment:
+      RABBITMQ_DEFAULT_USER: lab
+      RABBITMQ_DEFAULT_PASS: labpass
+    ports: ["127.0.0.1:15672:15672"]
+    healthcheck:
+      test: ["CMD","rabbitmq-diagnostics","-q","ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    volumes: [rabbitdata:/var/lib/rabbitmq]
+  legado:
+    build: ./legado-mock
+    environment:
+      DATABASE_URL: postgres://lab:labpass@postgres:5432/siga?sslmode=disable
+    depends_on:
+      postgres: {condition: service_healthy}
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.13.0
+    ports: ["127.0.0.1:8474:8474"]
+  proxy-init:
+    image: curlimages/curl:8.12.1
+    depends_on: [toxiproxy, legado]
+    entrypoint: ["/bin/sh","-ec"]
+    command:
+      - |
+        for i in $(seq 1 60); do curl -fsS http://toxiproxy:8474/version && break; sleep 1; done
+        curl -fsS http://toxiproxy:8474/proxies/legacy || curl -fsS -X POST http://toxiproxy:8474/proxies -H 'Content-Type: application/json' -d '{"name":"legacy","listen":"0.0.0.0:8666","upstream":"legado:8080","enabled":true}'
+  nuevo:
+    build: ./fachada-strangler
+    environment:
+      ROLE: new
+      DATABASE_URL: postgres://lab:labpass@postgres:5432/siga?sslmode=disable
+      LEGACY_URL: http://toxiproxy:8666
+      REDIS_ADDR: redis:6379
+      AMQP_URL: amqp://lab:labpass@rabbitmq:5672/
+      CACHE: ${CACHE:-1}
+      QUEUE: ${QUEUE:-1}
+      BREAKER: ${BREAKER:-1}
+      BULKHEAD: ${BULKHEAD:-1}
+    depends_on:
+      proxy-init: {condition: service_completed_successfully}
+      rabbitmq: {condition: service_healthy}
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+  fachada:
+    build: ./fachada-strangler
+    environment:
+      ROLE: gateway
+      NEW_URL: http://nuevo:8080
+      OLD_URL: http://legado:8080
+      ROUTE_STATUS: ${ROUTE_STATUS:-new}
+      ROUTE_HEALTH: ${ROUTE_HEALTH:-new}
+    depends_on: [nuevo,legado]
+    ports: ["127.0.0.1:8080:8080"]
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    volumes: ["./observabilidad/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["127.0.0.1:9090:9090"]
+  grafana:
+    image: grafana/grafana:12.1.0
+    environment:
+      GF_SECURITY_ADMIN_USER: lab
+      GF_SECURITY_ADMIN_PASSWORD: labpass
+    volumes:
+      - ./observabilidad/datasource.yml:/etc/grafana/provisioning/datasources/default.yml:ro
+      - ./observabilidad/dashboards.yml:/etc/grafana/provisioning/dashboards/default.yml:ro
+      - ./observabilidad/dashboard.json:/var/lib/grafana/dashboards/siga.json:ro
+    ports: ["127.0.0.1:3000:3000"]
+volumes:
+  pgdata:
+  rabbitdata:

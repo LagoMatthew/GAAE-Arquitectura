@@ -1,0 +1,1 @@
+run,p95_ms,error_rate,req_s,health_p95_ms,health_error_rate,status_error_rate,recovery_error_rate,cache_hits,cache_misses,legacy_attempts,breaker_short,accepted,completed_after_drain,max_queue_sample,last_sample_seconds,health_created,health_conflict,k6_exit

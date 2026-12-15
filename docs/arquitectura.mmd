@@ -1,0 +1,15 @@
+flowchart LR
+ U[Usuarios sinteticos / k6] --> F[Fachada Strangler]
+ F -->|toggle legacy| L[Legado mock]
+ F -->|toggle new| N[SIGA+N Go]
+ N --> R[Redis]
+ N --> T[Toxiproxy]
+ T --> L
+ N --> Q[RabbitMQ]
+ Q --> W[Consumidores Go]
+ W --> P[(PostgreSQL)]
+ N --> P
+ L --> P
+ N --> M[Prometheus]
+ L --> M
+ M --> G[Grafana]

@@ -1,0 +1,1 @@
+import {stages,status,summary} from './common.js';export const options={stages,thresholds:{http_req_duration:['p(95)<800'],status_error:['rate<0.01']}};export default status;export const handleSummary=summary;

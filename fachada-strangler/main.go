@@ -44,17 +44,18 @@ func proxy(s string)*httputil.ReverseProxy{
  p.ErrorHandler=func(w http.ResponseWriter,r *http.Request,e error){fail(w,502,"upstream unavailable")}
  return p
 }
-func gateway(){
+func gateway(){serve(gatewayHandler())}
+func gatewayHandler() http.Handler {
  old,n:=proxy(os.Getenv("OLD_URL")),proxy(os.Getenv("NEW_URL"));m:=http.NewServeMux()
- m.HandleFunc("GET /",func(w http.ResponseWriter,r *http.Request){
+ m.HandleFunc("GET /{$}",func(w http.ResponseWriter,r *http.Request){
   if r.URL.Path!="/"{http.NotFound(w,r);return}
   w.Header().Set("Content-Type","text/html; charset=utf-8")
   fmt.Fprint(w,`<!doctype html><html lang="es"><meta charset="utf-8"><title>SIGA+N</title><style>body{font:16px system-ui;max-width:960px;margin:4rem auto;padding:1rem;background:#f2f5f2;color:#233831}article{background:white;border-radius:14px;padding:1.5rem;margin:1rem 0}a{color:#18634b}code{background:#e6eee8;padding:4px}</style><h1>SIGA+N · Laboratorio Strangler Fig</h1><p>Universidad ficticia · Datos sintéticos · Acceso local</p><article><h2>Flujo de componentes</h2><p>Usuarios / k6 → Fachada → Legado o SIGA+N</p><p>SIGA+N → Redis / Toxiproxy → Legado</p><p>SIGA+N → RabbitMQ → Consumidores → PostgreSQL</p><p>Prometheus → Grafana</p></article><article><h2>Demostración</h2><p><a href="/ready">Disponibilidad</a> · <a href="/api/tramites?id=E1">Trámite sintético</a> · <a href="/lab/results">Contadores</a> · <a href="/metrics">Métricas</a></p><p><a href="http://localhost:3000">Grafana</a> · <a href="http://localhost:15672">RabbitMQ</a></p></article></html>`)
  })
- m.HandleFunc("/api/tramites",func(w http.ResponseWriter,r *http.Request){if os.Getenv("ROUTE_STATUS")=="legacy"{old.ServeHTTP(w,r)}else{n.ServeHTTP(w,r)}})
- m.HandleFunc("/api/citas",func(w http.ResponseWriter,r *http.Request){if os.Getenv("ROUTE_HEALTH")=="legacy"{old.ServeHTTP(w,r)}else{n.ServeHTTP(w,r)}})
- for _,p:=range []string{"/api/becas","/api/becas/","/ready","/metrics","/lab/results"}{m.Handle(p,n)}
- serve(m)
+ m.HandleFunc("GET /api/tramites",func(w http.ResponseWriter,r *http.Request){if os.Getenv("ROUTE_STATUS")=="legacy"{old.ServeHTTP(w,r)}else{n.ServeHTTP(w,r)}})
+ m.HandleFunc("POST /api/citas",func(w http.ResponseWriter,r *http.Request){if os.Getenv("ROUTE_HEALTH")=="legacy"{old.ServeHTTP(w,r)}else{n.ServeHTTP(w,r)}})
+ for _,p:=range []string{"POST /api/becas","GET /api/becas/{id}","GET /ready","GET /metrics","GET /lab/results"}{m.Handle(p,n)}
+ return m
 }
 func main(){
  if os.Getenv("ROLE")=="gateway"{gateway();return}

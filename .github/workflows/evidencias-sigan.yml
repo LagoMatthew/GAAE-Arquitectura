@@ -1,0 +1,108 @@
+name: Evidencias SIGA+N
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/evidencias-sigan.yml'
+permissions:
+  contents: read
+jobs:
+  experimentos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        experimento: [cache, queue, breaker, bulkhead]
+        repeticion: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: grafana/setup-k6-action@v1
+        with:
+          k6-version: '1.3.0'
+      - name: Entorno y versión de la prueba
+        run: |
+          git rev-parse HEAD
+          k6 version
+          docker compose version
+          lscpu
+          free -m
+      - name: Comparación base y patrón (80 VU)
+        env:
+          VUS: '80'
+          REPS: '1'
+          CONFIRM_LAB_RESET: 'yes'
+        run: bash scripts/run-experiments.sh "${{ matrix.experimento }}"
+      - name: Resultados y series originales
+        if: always()
+        run: |
+          echo "EXPERIMENTO=${{ matrix.experimento }} REPETICION=${{ matrix.repeticion }}"
+          if [ -f results/registro.csv ]; then
+            echo "REGISTRO_CSV_BEGIN"
+            cat results/registro.csv
+            echo "REGISTRO_CSV_END"
+          fi
+          for file in results/*-series.csv results/*-fault.log; do
+            [ -f "$file" ] || continue
+            echo "SERIE_BEGIN $file"
+            cat "$file"
+            echo "SERIE_END"
+          done
+          for file in results/*-after.json results/*-drained.json results/*-queue.json; do
+            [ -f "$file" ] || continue
+            echo "RESULTADO $file"
+            if [[ "$file" == *-queue.json ]]; then
+              jq '{name, messages, messages_ready, messages_unacknowledged, consumers}' "$file"
+            else
+              cat "$file"
+            fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: siga-${{ matrix.experimento }}-r${{ matrix.repeticion }}
+          path: results/
+          if-no-files-found: warn
+          retention-days: 14
+  demostracion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Arranque y pruebas funcionales
+        run: |
+          set -euo pipefail
+          docker compose up -d --build
+          for i in $(seq 1 90); do curl -fsS http://localhost:8080/ready && break; sleep 2; done
+          docker compose ps
+          bash scripts/smoke.sh
+          for route in legacy new legacy; do
+            echo "CONMUTACION ROUTE_STATUS=$route"
+            ROUTE_STATUS="$route" ROUTE_HEALTH="$route" docker compose up -d --force-recreate fachada
+            for i in $(seq 1 30); do curl -fsS http://localhost:8080/ready >/dev/null && break; sleep 1; done
+            curl -fsS 'http://localhost:8080/api/tramites?id=E1'
+          done
+          ROUTE_STATUS=new ROUTE_HEALTH=new docker compose up -d --force-recreate fachada
+          for i in $(seq 1 30); do curl -fsS http://localhost:8080/ready >/dev/null && break; sleep 1; done
+          echo 'REDIS (lecturas repetidas)'
+          curl -fsS 'http://localhost:8080/api/tramites?id=EVIDENCIA'
+          curl -fsS 'http://localhost:8080/api/tramites?id=EVIDENCIA'
+          echo 'RABBITMQ (postulación sintética)'
+          curl -fsS -H 'Content-Type: application/json' -d '{"id":"evidencia-sigan","document":"synthetic"}' http://localhost:8080/api/becas
+          for i in $(seq 1 30); do curl -fsS http://localhost:8080/api/becas/evidencia-sigan && break; sleep 1; done
+          curl -fsS -u lab:labpass http://localhost:15672/api/queues/%2F/scholarships | jq '{name,messages,messages_ready,messages_unacknowledged,consumers}'
+          echo 'POSTGRESQL (unicidad de cupos)'
+          docker compose exec -T postgres psql -U lab -d siga -c 'SELECT COUNT(*) AS reservas, COUNT(DISTINCT slot) AS cupos_unicos, COUNT(*) - COUNT(DISTINCT slot) AS duplicados FROM appointments;'
+          echo 'CONTADORES'
+          curl -fsS http://localhost:8080/lab/results
+          echo 'PROMETHEUS'
+          curl -fsS http://localhost:8080/metrics
+          echo 'GRAFANA'
+          curl -fsS http://localhost:3000/api/health
+      - name: Logs del laboratorio
+        if: always()
+        run: docker compose logs --tail=30
+      - name: Cierre
+        if: always()
+        run: docker compose down -v
